@@ -14,6 +14,7 @@ const zh = {
   nav: '网关配置',
   title: '远程网关',
   intro: 'DSH本身只能本地访问，由网关提供安全的远程转发',
+  unsavedHint: '配置已更改，请点击“保存”后生效。',
   loading: '正在读取网关配置…',
   loadFailed: '无法读取网关配置。',
   disabled: '已关闭',
@@ -70,6 +71,7 @@ const en: typeof zh = {
   nav: 'Gateway',
   title: 'Remote gateway',
   intro: 'The native DSH server stays on 127.0.0.1; this gateway authenticates LAN access before proxying it.',
+  unsavedHint: 'Settings have changed. Click Save to apply them.',
   loading: 'Loading gateway settings…',
   loadFailed: 'Could not load gateway settings.',
   disabled: 'Disabled',
@@ -233,6 +235,7 @@ export function GatewaySettingsSection({ t }: Props) {
   }
   const statusKey = statusLocaleKey(view.status)
   const failureKey = view.failure === undefined ? undefined : failureLocaleKey(view.failure.code)
+  const hasUnsavedChanges = draftHasChanges(draft, view.desired)
   return (
     <div className="drg-page">
       <header className="drg-header">
@@ -241,6 +244,7 @@ export function GatewaySettingsSection({ t }: Props) {
           <span className={`drg-status drg-status-${view.status}`}>{t(statusKey)}</span>
         </div>
         <p>{t('intro')}</p>
+        {hasUnsavedChanges ? <p className="drg-unsaved-hint" role="status">{t('unsavedHint')}</p> : null}
       </header>
       <form onSubmit={event => { void save(event) }}>
         <div className="drg-setting-list">
@@ -373,6 +377,21 @@ function toDraft(config: PublicGatewayConfig): Draft {
     newPassword: '',
     confirmation: '',
   }
+}
+
+function draftHasChanges(draft: Draft, config: PublicGatewayConfig): boolean {
+  const ipAllowlist = draft.ipAllowlist.split(/\r?\n/).map(line => line.trim()).filter(Boolean)
+  const allowedHosts = draft.allowedHosts.split(/\r?\n/).map(line => line.trim().toLowerCase()).filter(Boolean)
+  return draft.enabled !== config.enabled
+    || draft.listenAddress.trim() !== config.listenAddress
+    || draft.port.trim() !== (config.port?.toString() ?? '')
+    || ipAllowlist.join('\0') !== config.ipAllowlist.join('\0')
+    || allowedHosts.join('\0') !== config.allowedHosts.join('\0')
+    || draft.authTtlMinutes.trim() !== String(config.authTtlMinutes)
+    || draft.tlsEnabled !== config.tls.enabled
+    || draft.certPath.trim() !== (config.tls.certPath ?? '')
+    || draft.keyPath.trim() !== (config.tls.keyPath ?? '')
+    || draft.newPassword !== ''
 }
 
 interface ViewResponse {
@@ -580,6 +599,7 @@ const STYLE = `
 .drg-title-row{display:flex;align-items:center;gap:10px}
 .drg-header h2{margin:0;font-size:18px;line-height:26px;font-weight:600}
 .drg-header p{margin:0;color:var(--dsw-alias-label-tertiary);font-size:13px;line-height:20px}
+.drg-header p.drg-unsaved-hint{color:var(--dsw-alias-state-warn-label)}
 .drg-status{display:inline-flex;align-items:center;gap:5px;flex:none;white-space:nowrap;font-size:12px;line-height:18px;color:var(--dsw-alias-label-tertiary)}
 .drg-status::before{content:"";flex:none;width:6px;height:6px;border-radius:50%;background:var(--dsw-alias-label-dimmed)}
 .drg-status-running::before{background:var(--dsw-alias-state-success-primary)}
