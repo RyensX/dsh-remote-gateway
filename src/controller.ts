@@ -22,6 +22,7 @@ import { gatewayErrorText, resolveGatewayLocale, type GatewayLocale } from './lo
 
 const NS = SETTINGS_NAMESPACE as SettingsNamespace
 const LOCALE_NS = 'locale' as SettingsNamespace
+const LISTENER_RESPONSE_DRAIN_MS = 75
 
 export type GatewayLoginResult =
   | { kind: 'success'; session: AuthenticatedSession; cookie: string }
@@ -53,7 +54,7 @@ export class RemoteGatewayController {
   constructor(private readonly ctx: GatewayHostContext, composition: Config) {
     this.scope = ctx.settings.register(NS, ConfigSchema, {
       base: composition,
-      applies: 'restart',
+      applies: 'live',
       validate: value => { void resolveConfig(value) },
     })
     this.desired = resolveConfig(this.scope.get())
@@ -420,8 +421,21 @@ export class RemoteGatewayController {
         this.status = next.enabled ? 'password-required' : 'disabled'
         this.addresses = []
         this.sessions.invalidateAll()
-        this.scheduleListenerReconcile(75)
+        this.scheduleListenerReconcile(LISTENER_RESPONSE_DRAIN_MS)
       }
+      return
+    }
+    if (this.active === undefined && next.enabled && next.passwordHash !== undefined) {
+      this.failure = undefined
+      this.status = 'starting'
+      this.scheduleListenerReconcile(0)
+      return
+    }
+    if (this.active !== undefined && !listenerSettingsEqual(next, this.activeSettings)) {
+      this.failure = undefined
+      this.status = 'starting'
+      // Let a settings response leave the old socket before the listener closes it.
+      this.scheduleListenerReconcile(LISTENER_RESPONSE_DRAIN_MS)
       return
     }
     this.recomputeStatus()
@@ -444,19 +458,11 @@ export class RemoteGatewayController {
       if (this.status !== 'failed') this.status = 'starting'
       return
     }
-    const active = this.active
     this.restartRequiredFields = []
-    if (this.desired.listenAddress !== active.listenAddress) this.restartRequiredFields.push('listenAddress')
-    if (this.desired.port !== active.port) this.restartRequiredFields.push('port')
-    const activeSettings = this.activeSettings
-    if (activeSettings === undefined
-      || this.desired.tls.enabled !== activeSettings.tls.enabled
-      || this.desired.tls.certPath !== activeSettings.tls.certPath
-      || this.desired.tls.keyPath !== activeSettings.tls.keyPath) this.restartRequiredFields.push('tls')
     this.failure = undefined
-    this.status = this.restartRequiredFields.length > 0
-      ? 'restart-required'
-      : this.passwordConfigured() ? 'running' : 'password-required'
+    this.status = listenerSettingsEqual(this.desired, this.activeSettings)
+      ? 'running'
+      : 'starting'
   }
 
   private currentRevision(): number {
@@ -518,9 +524,63 @@ export class RemoteGatewayController {
       this.recomputeStatus()
       return
     }
-    if (this.active === undefined) await this.openListener()
-    else this.recomputeStatus()
+    if (this.active === undefined) {
+      await this.openListener()
+      return
+    }
+    if (listenerSettingsEqual(this.desired, this.activeSettings)) {
+      this.recomputeStatus()
+      return
+    }
+    await this.reconfigureListener()
   }
+
+  private async reconfigureListener(): Promise<void> {
+    const fallbackSettings = this.activeSettings
+    if (fallbackSettings === undefined) {
+      await this.listener.close()
+      this.active = undefined
+      await this.openListener()
+      return
+    }
+    const settingsAtStart = this.desired
+    this.status = 'starting'
+    this.failure = undefined
+    const result = await this.listener.reconfigure(settingsAtStart, fallbackSettings)
+    if (result.interrupted || result.ok) this.sessions.invalidateAll()
+    this.active = result.active
+    if (result.ok) {
+      this.activeSettings = { ...settingsAtStart, port: result.active.port }
+      this.addresses = await buildAccessAddresses(result.active)
+      this.recomputeStatus()
+      for (const address of this.addresses) this.ctx.logger.info('dsh-remote-gateway: %s', address.url)
+    } else {
+      this.activeSettings = result.active === undefined
+        ? undefined
+        : { ...fallbackSettings, port: result.active.port }
+      this.addresses = result.active === undefined ? [] : await buildAccessAddresses(result.active)
+      this.failure = classifyListenerFailure(result.error)
+      this.status = 'failed'
+      this.logWarning(result.error)
+    }
+    // A newer save may have arrived while the previous socket transition was in progress.
+    if (!sameListenerSettings(this.desired, settingsAtStart)) this.scheduleListenerReconcile(0)
+  }
+}
+
+function listenerSettingsEqual(
+  desired: ResolvedGatewayConfig,
+  active: ResolvedGatewayConfig | undefined,
+): boolean {
+  return active !== undefined && sameListenerSettings(desired, active)
+}
+
+function sameListenerSettings(left: ResolvedGatewayConfig, right: ResolvedGatewayConfig): boolean {
+  return left.listenAddress === right.listenAddress
+    && left.port === right.port
+    && left.tls.enabled === right.tls.enabled
+    && left.tls.certPath === right.tls.certPath
+    && left.tls.keyPath === right.tls.keyPath
 }
 
 export class GatewayHttpError extends Error {

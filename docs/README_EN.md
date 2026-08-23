@@ -56,7 +56,7 @@ The settings page provides:
 - Password changes;
 - Optional HTTPS certificate and private key settings.
 
-Changes to the listen address, port, or HTTPS settings require restarting DSH. Changes to the gateway switch, password, IP allowlist, Host allowlist, or authentication expiry take effect immediately. Each token has an independent sliding expiry and a seven-day absolute lifetime; server pushes and heartbeats do not refresh it. The independent gateway listener is not started until the first password is configured. Disabling the gateway stops the LAN listener, disconnects long-lived remote connections, and clears all remote authentication sessions. The local DSH service on `127.0.0.1` is unaffected, and re-enabling the gateway does not require a restart. The settings page generates QR codes only for addresses that are currently active; pending settings that require a restart are not shown as available addresses.
+All settings take effect live after **Save** is clicked; restarting DSH is not required. When the listen address, port, or HTTPS settings change, the gateway automatically replaces its external listener. For different endpoints it starts the replacement before closing the old listener when possible. Reusing the same port can cause a very short interruption and requires clients to authenticate again. If the replacement cannot start, the old listener is retained or restored and the local settings page displays the error. Each token has an independent sliding expiry and a seven-day absolute lifetime; server pushes and heartbeats do not refresh it. The independent gateway listener is not started until the first password is configured. Disabling the gateway stops the LAN listener, disconnects long-lived remote connections, and clears all remote authentication sessions. The local DSH service on `127.0.0.1` is unaffected.
 
 ### IP Allowlist
 
@@ -88,7 +88,7 @@ dsh-remote-gateway:
     keyPath: /absolute/path/to/key.pem
 ```
 
-The certificate and private-key paths must be absolute regular files no larger than 1 MiB; devices, pipes, and directories are rejected. Restart DSH after enabling HTTPS. If the certificate cannot be read or parsed, the gateway does not fall back to HTTP; it remains stopped and displays the error on the local settings page.
+The certificate and private-key paths must be absolute regular files no larger than 1 MiB; devices, pipes, and directories are rejected. Saving certificate settings immediately loads the certificate and replaces the listener. If the certificate cannot be read or parsed, the gateway does not fall back to HTTP; the previous listener remains available and the local settings page displays the error. Overwriting certificate files at the same paths does not trigger a reload; changes to file contents alone still require restarting DSH.
 
 HTTP mode is suitable only for temporary use on a trusted LAN. The authentication and settings pages display a plaintext-transmission warning; passwords, session cookies, and DSH content may be visible to an observer on the same network. For long-term use or any non-loopback listener, configure HTTPS together with an IP allowlist and host firewall rules.
 
