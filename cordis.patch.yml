@@ -1,0 +1,11 @@
+# Keep the native DSH Web UI on loopback. The remote listener belongs solely
+# to dsh-remote-gateway, where every request passes authentication.
+- id: webserver
+  config:
+    host: '127.0.0.1'
+    port: !!js ctx.webStartup.port ?? 3080
+
+- insert:
+    - id: dsh-remote-gateway
+      name: 'dsh-remote-gateway'
+
