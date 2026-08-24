@@ -2,6 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { clearSessionCookies, type AuthenticatedSession } from './auth-sessions.ts'
 import { GatewayHttpError, type RemoteGatewayController, safeNext } from './controller.ts'
 import { renderLoginPage } from './login-page.ts'
+import { RemoteDirectoryBrowserError } from './remote-directory-browser.ts'
 import type { GatewayConfigUpdate } from './types.ts'
 import { ROUTE_PREFIX } from './types.ts'
 import {
@@ -94,6 +95,26 @@ export class AdminRouter {
           ok: true,
           value,
           csrfToken: this.controller.issueCsrfToken(context.ip, context.origin, context.session),
+        })
+        return
+      }
+      if (request.method === 'GET' && path === '/api/directories') {
+        this.requireRemoteAuthenticated(context)
+        this.requireCsrf(context, headerValue(request.headers['x-dsh-remote-gateway-csrf']))
+        const requestedPath = url.searchParams.get('path') ?? undefined
+        this.json(response, 200, {
+          ok: true,
+          value: await this.controller.listRemoteDirectory(requestedPath),
+        })
+        return
+      }
+      if (request.method === 'POST' && path === '/api/directories') {
+        this.requireRemoteAuthenticated(context)
+        this.requireCsrf(context, headerValue(request.headers['x-dsh-remote-gateway-csrf']))
+        const input = parseDirectoryCreate(await readJson(request))
+        this.json(response, 200, {
+          ok: true,
+          value: { path: await this.controller.createRemoteDirectory(input.path, input.name) },
         })
         return
       }
@@ -234,6 +255,13 @@ export class AdminRouter {
     }
   }
 
+  private requireRemoteAuthenticated(context: AdminRequestContext): void {
+    this.requireAuthenticated(context)
+    if (context.mode !== 'gateway-authenticated') {
+      throw new GatewayHttpError(403, 'REMOTE_DIRECTORY_BROWSER_REQUIRED', 'The browser picker is available only through the remote gateway.')
+    }
+  }
+
   private requireCsrf(context: AdminRequestContext, candidate: string | undefined): void {
     if (!this.controller.verifyCsrfToken(context.ip, context.origin, context.session, candidate)) {
       throw new GatewayHttpError(403, 'CSRF_TOKEN_INVALID', 'Page verification has expired. Refresh and try again.')
@@ -258,6 +286,14 @@ export class AdminRouter {
     }
     if (error instanceof GatewayValidationError) {
       this.json(response, 400, {
+        ok: false,
+        code: error.code,
+        message: gatewayErrorText(locale, error.code, error.message, error.params),
+      })
+      return
+    }
+    if (error instanceof RemoteDirectoryBrowserError) {
+      this.json(response, error.status, {
         ok: false,
         code: error.code,
         message: gatewayErrorText(locale, error.code, error.message, error.params),
@@ -375,6 +411,13 @@ function parseConfigUpdate(value: unknown): GatewayConfigUpdate {
     tls,
     ...(passwordChange === undefined ? {} : { passwordChange }),
   }
+}
+
+function parseDirectoryCreate(value: unknown): { path: string; name: string } {
+  if (!isRecord(value) || typeof value.path !== 'string' || typeof value.name !== 'string') {
+    throw new GatewayHttpError(400, 'INVALID_DIRECTORY_CREATE', 'Invalid folder creation fields.')
+  }
+  return { path: value.path, name: value.name }
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

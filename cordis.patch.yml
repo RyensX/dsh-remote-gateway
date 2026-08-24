@@ -5,7 +5,14 @@
     host: '127.0.0.1'
     port: !!js ctx.webStartup.port ?? 3080
 
+# 插件客户端接管两个工作区目录流程 slot，并按访问方式分流：本机客户端
+# 调用原生后端，网关客户端使用插件提供的已认证页内目录浏览器。
+- id: directory-picker
+  disabled: true
+
 - insert:
+    - id: directory-picker-native
+      name: '@deepseek-ai/dsh-host-directory-picker-native'
+
     - id: dsh-remote-gateway
       name: 'dsh-remote-gateway'
-

@@ -6,6 +6,9 @@ import type {
   GatewayAccessAddress, GatewayConfigUpdate, GatewayConfigView, PublicGatewayConfig,
 } from '../types.ts'
 import { ROUTE_PREFIX } from '../types.ts'
+import {
+  DIRECTORY_PICKER_STYLE, GatewayDirectoryFlow, GatewayRemoteDirectoryApi,
+} from './directory-picker.tsx'
 import { normalizeGatewayView } from './view.ts'
 
 const LOCALE_NS = 'settings.dshRemoteGateway'
@@ -65,6 +68,21 @@ const zh = {
   failureTlsInvalid: 'HTTPS 证书或私钥无效。',
   failureListenFailed: '远程网关启动失败。',
   logout: '退出认证',
+  directoryTitle: '选择工程文件夹',
+  directoryHome: '主目录',
+  directoryPath: '路径',
+  directoryGo: '前往',
+  directoryNewFolder: '新建文件夹',
+  directoryFolderName: '文件夹名称',
+  directoryCreate: '创建',
+  directoryCancel: '取消',
+  directorySelect: '选择此文件夹',
+  directoryLoading: '正在读取文件夹…',
+  directoryEmpty: '这里没有可显示的文件夹',
+  directoryShowHidden: '显示隐藏文件夹',
+  directoryTruncated: '文件夹过多，仅显示排序后的前 1000 项。',
+  directoryLoadFailed: '无法读取这个文件夹。',
+  directoryCreateFailed: '无法新建文件夹。',
 }
 
 const en: typeof zh = {
@@ -122,6 +140,21 @@ const en: typeof zh = {
   failureTlsInvalid: 'The HTTPS certificate or private key is invalid.',
   failureListenFailed: 'The remote gateway failed to start.',
   logout: 'Sign out',
+  directoryTitle: 'Select project folder',
+  directoryHome: 'Home',
+  directoryPath: 'Path',
+  directoryGo: 'Go',
+  directoryNewFolder: 'New folder',
+  directoryFolderName: 'Folder name',
+  directoryCreate: 'Create',
+  directoryCancel: 'Cancel',
+  directorySelect: 'Select this folder',
+  directoryLoading: 'Loading folders…',
+  directoryEmpty: 'No folders to show here',
+  directoryShowHidden: 'Show hidden folders',
+  directoryTruncated: 'Too many folders; only the first 1,000 in sort order are shown.',
+  directoryLoadFailed: 'Could not open this folder.',
+  directoryCreateFailed: 'Could not create the folder.',
 }
 
 type LocaleKey = keyof typeof zh
@@ -561,11 +594,12 @@ function GatewayLogoutAction(props: {
 }
 
 /** Required browser services. */
-export const inject = ['slots', 'locale']
+export const inject = ['slots', 'locale', 'workspaces']
 
 /** Register the settings page, dictionaries, styles, and expiry redirect guard. */
 export function apply(ctx: GatewayClientContext): void {
   const gatewaySession = new GatewayBrowserSession()
+  const directoryApi = new GatewayRemoteDirectoryApi(gatewaySession)
   ctx.effect(() => ctx.locale.register(LOCALE_NS, { zh, en }), 'dsh-remote-gateway: locale')
   ctx.effect(() => installStyles(), 'dsh-remote-gateway: styles')
   ctx.effect(() => gatewaySession.start(), 'dsh-remote-gateway: browser authentication state')
@@ -583,12 +617,28 @@ export function apply(ctx: GatewayClientContext): void {
     locale: LOCALE_NS,
     inject: () => ({ gatewaySession }),
   }, GatewayLogoutAction))
+  const directoryT = ctx.locale.bind(LOCALE_NS)
+  const pickLocal = () => ctx.workspaces.pickDirectory()
+  const directoryFlowInject = () => ({
+    gatewaySession,
+    directoryApi,
+    pickLocal,
+    t: directoryT,
+  })
+  ctx.slots.inject('conversation.hero.workspace.directoryFlow', () => ctx.slots.register({
+    name: 'conversation.hero.workspace.directoryFlow',
+    inject: directoryFlowInject,
+  }, GatewayDirectoryFlow))
+  ctx.slots.inject('sidebar.workspaces.directoryFlow', () => ctx.slots.register({
+    name: 'sidebar.workspaces.directoryFlow',
+    inject: directoryFlowInject,
+  }, GatewayDirectoryFlow))
 }
 
 function installStyles(): () => void {
   const style = document.createElement('style')
   style.dataset.dshRemoteGateway = 'true'
-  style.textContent = STYLE
+  style.textContent = `${STYLE}\n${DIRECTORY_PICKER_STYLE}`
   document.head.append(style)
   return () => { style.remove() }
 }

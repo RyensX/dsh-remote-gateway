@@ -11,10 +11,11 @@ import { hashPassword, verifyPassword } from './password-store.ts'
 import { ReverseProxy, writeSocketResponse } from './reverse-proxy.ts'
 import { AdminRouter } from './admin-router.ts'
 import { readTlsMaterial } from './tls-files.ts'
+import { RemoteDirectoryBrowser } from './remote-directory-browser.ts'
 import type { GatewayHostContext, SettingsNamespace, SettingsPathOp, SettingsScope } from './dsh-host.ts'
 import type {
   ActiveListenerConfig, Config, GatewayAccessAddress, GatewayConfigUpdate, GatewayConfigView,
-  GatewayRuntimeStatus, PublicGatewayFailure, ResolvedGatewayConfig,
+  GatewayRuntimeStatus, PublicGatewayFailure, RemoteDirectoryListing, ResolvedGatewayConfig,
 } from './types.ts'
 import { ROUTE_PREFIX, SETTINGS_NAMESPACE } from './types.ts'
 import type { LoginPageAddress } from './login-page.ts'
@@ -43,6 +44,7 @@ export class RemoteGatewayController {
   private readonly policy: AccessPolicy
   private readonly sessions: AuthSessionManager
   private readonly csrf = new CsrfTokenManager()
+  private readonly directoryBrowser = new RemoteDirectoryBrowser()
   private readonly listener: GatewayListener
   private readonly proxy: ReverseProxy
   private readonly scope: SettingsScope<Config>
@@ -145,6 +147,16 @@ export class RemoteGatewayController {
 
   touchSession(session: AuthenticatedSession): void {
     this.sessions.touch(session)
+  }
+
+  /** 为仅限已认证网关会话的浏览器选择器列出一个宿主机目录。 */
+  listRemoteDirectory(path?: string): Promise<RemoteDirectoryListing> {
+    return this.directoryBrowser.list(path)
+  }
+
+  /** 为仅限已认证网关会话的浏览器选择器新建一个子目录。 */
+  createRemoteDirectory(path: string, name: string): Promise<string> {
+    return this.directoryBrowser.createDirectory(path, name)
   }
 
   loginRetryAfter(ip: string): number | undefined {

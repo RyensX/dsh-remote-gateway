@@ -2,6 +2,22 @@
 export const SETTINGS_NAMESPACE = 'dsh-remote-gateway'
 export const ROUTE_PREFIX = '/dsh-remote-gateway'
 
+/** 暴露给已认证页内目录选择器的一个宿主机文件夹。 */
+export interface RemoteDirectoryEntry {
+  name: string
+  path: string
+  hidden: boolean
+}
+
+/** 一个有数量上限的目录层级及其宿主机祖先路径。 */
+export interface RemoteDirectoryListing {
+  path: string
+  home: string
+  crumbs: RemoteDirectoryEntry[]
+  entries: RemoteDirectoryEntry[]
+  truncated: boolean
+}
+
 /** User-editable TLS listener configuration. */
 export interface GatewayTlsConfig {
   enabled?: boolean

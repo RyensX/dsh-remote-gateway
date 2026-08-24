@@ -58,6 +58,12 @@ The settings page provides:
 
 All settings take effect live after **Save** is clicked; restarting DSH is not required. When the listen address, port, or HTTPS settings change, the gateway automatically replaces its external listener. For different endpoints it starts the replacement before closing the old listener when possible. Reusing the same port can cause a very short interruption and requires clients to authenticate again. If the replacement cannot start, the old listener is retained or restored and the local settings page displays the error. Each token has an independent sliding expiry and a seven-day absolute lifetime; server pushes and heartbeats do not refresh it. The independent gateway listener is not started until the first password is configured. Disabling the gateway stops the LAN listener, disconnects long-lived remote connections, and clears all remote authentication sessions. The local DSH service on `127.0.0.1` is unaffected.
 
+### Remote Project Folder Picker
+
+When a project is created through a gateway address, the plugin opens a host-folder picker inside the current browser instead of showing an operating-system dialog on the DSH computer that a remote user cannot operate. The picker supports folder navigation, direct absolute paths, hidden folders, and creating a new folder. Each level displays at most the first 1,000 folders in name order.
+
+Local access through `127.0.0.1` continues to use DSH's native operating-system picker. Remote listing and folder-creation endpoints accept only authenticated gateway sessions and require CSRF proof bound to the session, client IP, and public Origin.
+
 ### IP Allowlist
 
 For better security, configure an allowlist when only specific devices need access.
