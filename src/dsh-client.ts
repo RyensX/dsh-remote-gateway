@@ -20,6 +20,7 @@ interface ClientSlots {
 
 type ClientSlotName =
   | 'settings.section'
+  | 'settings.action'
   | 'sidebar.footer.action'
   | 'conversation.hero.workspace.directoryFlow'
   | 'sidebar.workspaces.directoryFlow'

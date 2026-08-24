@@ -9,6 +9,10 @@ import { ROUTE_PREFIX } from '../types.ts'
 import {
   DIRECTORY_PICKER_STYLE, GatewayDirectoryFlow, GatewayRemoteDirectoryApi,
 } from './directory-picker.tsx'
+import {
+  GatewayRemoteSettingsDocumentApi, GatewaySettingsDocumentHost,
+  SETTINGS_DOCUMENT_EDITOR_STYLE,
+} from './settings-document-editor.tsx'
 import { normalizeGatewayView } from './view.ts'
 
 const LOCALE_NS = 'settings.dshRemoteGateway'
@@ -83,6 +87,18 @@ const zh = {
   directoryTruncated: '文件夹过多，仅显示排序后的前 1000 项。',
   directoryLoadFailed: '无法读取这个文件夹。',
   directoryCreateFailed: '无法新建文件夹。',
+  settingsDocumentTitle: '编辑配置文件',
+  settingsDocumentFormat: '格式',
+  settingsDocumentWarning: '文件可能包含密钥等敏感信息，请仅在可信网络和 HTTPS 下编辑；保存前会校验格式，并拒绝覆盖其他位置的新修改。',
+  settingsDocumentLoading: '正在读取配置文件…',
+  settingsDocumentLoadFailed: '无法读取配置文件。',
+  settingsDocumentSave: '保存',
+  settingsDocumentSaving: '保存中…',
+  settingsDocumentSaved: '配置文件已保存。',
+  settingsDocumentSaveFailed: '无法保存配置文件。',
+  settingsDocumentReload: '重新加载',
+  settingsDocumentClose: '关闭',
+  settingsDocumentDiscard: '当前修改尚未保存，确定要放弃吗？',
 }
 
 const en: typeof zh = {
@@ -155,6 +171,18 @@ const en: typeof zh = {
   directoryTruncated: 'Too many folders; only the first 1,000 in sort order are shown.',
   directoryLoadFailed: 'Could not open this folder.',
   directoryCreateFailed: 'Could not create the folder.',
+  settingsDocumentTitle: 'Edit configuration file',
+  settingsDocumentFormat: 'Format',
+  settingsDocumentWarning: 'This file may contain secrets; edit it only on a trusted network over HTTPS. Syntax is validated before saving, and newer external changes are never overwritten.',
+  settingsDocumentLoading: 'Loading configuration file…',
+  settingsDocumentLoadFailed: 'Could not load the configuration file.',
+  settingsDocumentSave: 'Save',
+  settingsDocumentSaving: 'Saving…',
+  settingsDocumentSaved: 'Configuration file saved.',
+  settingsDocumentSaveFailed: 'Could not save the configuration file.',
+  settingsDocumentReload: 'Reload',
+  settingsDocumentClose: 'Close',
+  settingsDocumentDiscard: 'Discard the unsaved changes?',
 }
 
 type LocaleKey = keyof typeof zh
@@ -600,6 +628,7 @@ export const inject = ['slots', 'locale', 'workspaces']
 export function apply(ctx: GatewayClientContext): void {
   const gatewaySession = new GatewayBrowserSession()
   const directoryApi = new GatewayRemoteDirectoryApi(gatewaySession)
+  const settingsDocumentApi = new GatewayRemoteSettingsDocumentApi(gatewaySession)
   ctx.effect(() => ctx.locale.register(LOCALE_NS, { zh, en }), 'dsh-remote-gateway: locale')
   ctx.effect(() => installStyles(), 'dsh-remote-gateway: styles')
   ctx.effect(() => gatewaySession.start(), 'dsh-remote-gateway: browser authentication state')
@@ -610,6 +639,16 @@ export function apply(ctx: GatewayClientContext): void {
     label: () => ctx.locale.bind(LOCALE_NS)('nav'),
     locale: LOCALE_NS,
   }, GatewaySettingsSection))
+  // 本机不注册此接管面：原生 settings.openDocument 继续打开宿主机编辑器。
+  if (!isLoopbackBrowserHostname(location.hostname)) {
+    ctx.slots.inject('settings.action', () => ctx.slots.register({
+      name: 'settings.action',
+      id: 'dsh-remote-gateway-settings-document-host',
+      order: 100,
+      locale: LOCALE_NS,
+      inject: () => ({ api: settingsDocumentApi, t: ctx.locale.bind(LOCALE_NS) }),
+    }, GatewaySettingsDocumentHost))
+  }
   ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register({
     name: 'sidebar.footer.action',
     id: 'dsh-remote-gateway-logout',
@@ -638,9 +677,17 @@ export function apply(ctx: GatewayClientContext): void {
 function installStyles(): () => void {
   const style = document.createElement('style')
   style.dataset.dshRemoteGateway = 'true'
-  style.textContent = `${STYLE}\n${DIRECTORY_PICKER_STYLE}`
+  style.textContent = `${STYLE}\n${DIRECTORY_PICKER_STYLE}\n${SETTINGS_DOCUMENT_EDITOR_STYLE}`
   document.head.append(style)
   return () => { style.remove() }
+}
+
+function isLoopbackBrowserHostname(hostname: string): boolean {
+  if (hostname === 'localhost' || hostname === '[::1]') return true
+  const parts = hostname.split('.')
+  return parts.length === 4
+    && parts[0] === '127'
+    && parts.every(part => /^\d{1,3}$/.test(part) && Number(part) <= 255)
 }
 
 const STYLE = `

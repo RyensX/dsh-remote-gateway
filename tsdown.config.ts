@@ -4,6 +4,8 @@ const packageName = 'dsh-remote-gateway'
 const clientExternals = new Set([
   'react',
   'react/jsx-runtime',
+  'react-dom',
+  'react-dom/client',
   '@deepseek-ai/cordis',
   '@deepseek-ai/dsh-client-runtime/client',
   '@deepseek-ai/dsh-client-ui-slots',
@@ -24,7 +26,8 @@ export default defineConfig([
     deps: {
       neverBundle: specifier => specifier.startsWith('@deepseek-ai/')
         || specifier === 'ipaddr.js'
-        || specifier === 'qrcode',
+        || specifier === 'qrcode'
+        || specifier === 'yaml',
     },
   },
   {

@@ -12,10 +12,12 @@ import { ReverseProxy, writeSocketResponse } from './reverse-proxy.ts'
 import { AdminRouter } from './admin-router.ts'
 import { readTlsMaterial } from './tls-files.ts'
 import { RemoteDirectoryBrowser } from './remote-directory-browser.ts'
+import { RemoteSettingsDocument } from './remote-settings-document.ts'
 import type { GatewayHostContext, SettingsNamespace, SettingsPathOp, SettingsScope } from './dsh-host.ts'
 import type {
   ActiveListenerConfig, Config, GatewayAccessAddress, GatewayConfigUpdate, GatewayConfigView,
   GatewayRuntimeStatus, PublicGatewayFailure, RemoteDirectoryListing, ResolvedGatewayConfig,
+  RemoteSettingsDocumentView,
 } from './types.ts'
 import { ROUTE_PREFIX, SETTINGS_NAMESPACE } from './types.ts'
 import type { LoginPageAddress } from './login-page.ts'
@@ -45,6 +47,7 @@ export class RemoteGatewayController {
   private readonly sessions: AuthSessionManager
   private readonly csrf = new CsrfTokenManager()
   private readonly directoryBrowser = new RemoteDirectoryBrowser()
+  private readonly settingsDocument: RemoteSettingsDocument
   private readonly listener: GatewayListener
   private readonly proxy: ReverseProxy
   private readonly scope: SettingsScope<Config>
@@ -62,6 +65,7 @@ export class RemoteGatewayController {
     this.desired = resolveConfig(this.scope.get())
     this.policy = new AccessPolicy(this.desired.ipAllowlist)
     this.sessions = new AuthSessionManager(this.desired.authTtlMinutes)
+    this.settingsDocument = new RemoteSettingsDocument(ctx.settings)
     this.proxy = new ReverseProxy(ctx.webServer.port, this.sessions, error => this.logWarning(error))
     this.admin = new AdminRouter(this)
     this.listener = new GatewayListener(
@@ -157,6 +161,16 @@ export class RemoteGatewayController {
   /** 为仅限已认证网关会话的浏览器选择器新建一个子目录。 */
   createRemoteDirectory(path: string, name: string): Promise<string> {
     return this.directoryBrowser.createDirectory(path, name)
+  }
+
+  /** 读取 provider 自己声明的配置文件，不向浏览器暴露宿主机路径。 */
+  readRemoteSettingsDocument(): Promise<RemoteSettingsDocumentView> {
+    return this.settingsDocument.read()
+  }
+
+  /** 用内容摘要防止远程编辑器覆盖其他写入方刚提交的版本。 */
+  writeRemoteSettingsDocument(content: string, expectedRevision: string): Promise<RemoteSettingsDocumentView> {
+    return this.settingsDocument.write(content, expectedRevision)
   }
 
   loginRetryAfter(ip: string): number | undefined {
@@ -370,6 +384,10 @@ export class RemoteGatewayController {
       rejectHttpRequest(response, 403, 'cross-origin request forbidden')
       return
     }
+    if (!isLocalAddress(ip) && isBlockedRemoteNativePath(pathname)) {
+      rejectHttpRequest(response, 403, 'native desktop action is unavailable through the remote gateway')
+      return
+    }
     this.proxy.proxyHttp(request, response, session)
   }
 
@@ -578,6 +596,11 @@ export class RemoteGatewayController {
     // A newer save may have arrived while the previous socket transition was in progress.
     if (!sameListenerSettings(this.desired, settingsAtStart)) this.scheduleListenerReconcile(0)
   }
+}
+
+/** 远程页面由插件提供页内替代品；本机监听器不会经过这条网关边界。 */
+export function isBlockedRemoteNativePath(pathname: string): boolean {
+  return pathname === '/api/settings.openDocument' || pathname === '/api/host.pickDirectory'
 }
 
 function listenerSettingsEqual(

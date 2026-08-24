@@ -20,7 +20,9 @@ interface SettingsDescriptor {
   value: unknown
 }
 
-interface SettingsService {
+export interface SettingsService {
+  readonly documentPath?: string
+  prepareDocument(): Promise<string | undefined>
   register<T>(
     namespace: SettingsNamespace,
     schema: z<T>,

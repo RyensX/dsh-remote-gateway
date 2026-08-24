@@ -3,6 +3,9 @@ import { clearSessionCookies, type AuthenticatedSession } from './auth-sessions.
 import { GatewayHttpError, type RemoteGatewayController, safeNext } from './controller.ts'
 import { renderLoginPage } from './login-page.ts'
 import { RemoteDirectoryBrowserError } from './remote-directory-browser.ts'
+import {
+  MAX_SETTINGS_DOCUMENT_BYTES, RemoteSettingsDocumentError,
+} from './remote-settings-document.ts'
 import type { GatewayConfigUpdate } from './types.ts'
 import { ROUTE_PREFIX } from './types.ts'
 import {
@@ -19,6 +22,8 @@ interface AdminRequestContext {
 }
 
 const FORM_BODY_LIMIT = 16 * 1024
+// JSON can escape one UTF-8 source byte as six ASCII bytes (for example U+0001).
+const SETTINGS_DOCUMENT_BODY_LIMIT = MAX_SETTINGS_DOCUMENT_BYTES * 6 + 64 * 1024
 
 /** Authentication pages and the package-private settings API. */
 export class AdminRouter {
@@ -115,6 +120,33 @@ export class AdminRouter {
         this.json(response, 200, {
           ok: true,
           value: { path: await this.controller.createRemoteDirectory(input.path, input.name) },
+        })
+        return
+      }
+      if (request.method === 'GET' && path === '/api/settings-document') {
+        this.requireRemoteAuthenticated(
+          context,
+          'REMOTE_SETTINGS_EDITOR_REQUIRED',
+          'The settings-file editor is available only through the remote gateway.',
+        )
+        this.requireCsrf(context, headerValue(request.headers['x-dsh-remote-gateway-csrf']))
+        this.json(response, 200, {
+          ok: true,
+          value: await this.controller.readRemoteSettingsDocument(),
+        })
+        return
+      }
+      if (request.method === 'PUT' && path === '/api/settings-document') {
+        this.requireRemoteAuthenticated(
+          context,
+          'REMOTE_SETTINGS_EDITOR_REQUIRED',
+          'The settings-file editor is available only through the remote gateway.',
+        )
+        this.requireCsrf(context, headerValue(request.headers['x-dsh-remote-gateway-csrf']))
+        const input = parseSettingsDocumentUpdate(await readJson(request, SETTINGS_DOCUMENT_BODY_LIMIT))
+        this.json(response, 200, {
+          ok: true,
+          value: await this.controller.writeRemoteSettingsDocument(input.content, input.expectedRevision),
         })
         return
       }
@@ -255,10 +287,14 @@ export class AdminRouter {
     }
   }
 
-  private requireRemoteAuthenticated(context: AdminRequestContext): void {
+  private requireRemoteAuthenticated(
+    context: AdminRequestContext,
+    code = 'REMOTE_DIRECTORY_BROWSER_REQUIRED',
+    message = 'The browser picker is available only through the remote gateway.',
+  ): void {
     this.requireAuthenticated(context)
     if (context.mode !== 'gateway-authenticated') {
-      throw new GatewayHttpError(403, 'REMOTE_DIRECTORY_BROWSER_REQUIRED', 'The browser picker is available only through the remote gateway.')
+      throw new GatewayHttpError(403, code, message)
     }
   }
 
@@ -300,6 +336,14 @@ export class AdminRouter {
       })
       return
     }
+    if (error instanceof RemoteSettingsDocumentError) {
+      this.json(response, error.status, {
+        ok: false,
+        code: error.code,
+        message: gatewayErrorText(locale, error.code, error.message, error.params),
+      })
+      return
+    }
     this.json(response, 500, {
       ok: false,
       code: 'INTERNAL_ERROR',
@@ -328,14 +372,14 @@ export class AdminRouter {
   }
 }
 
-async function readBody(request: IncomingMessage): Promise<Buffer> {
+async function readBody(request: IncomingMessage, limit = FORM_BODY_LIMIT): Promise<Buffer> {
   const declaredLength = request.headers['content-length']
   if (declaredLength !== undefined) {
     if (!/^\d+$/.test(declaredLength)) {
       throw new GatewayHttpError(400, 'INVALID_CONTENT_LENGTH', 'Invalid Content-Length header.')
     }
-    if (declaredLength.length > String(FORM_BODY_LIMIT).length
-      || Number(declaredLength) > FORM_BODY_LIMIT) {
+    if (declaredLength.length > String(limit).length
+      || Number(declaredLength) > limit) {
       throw new GatewayHttpError(400, 'BODY_TOO_LARGE', 'The request body is too large.')
     }
   }
@@ -344,7 +388,7 @@ async function readBody(request: IncomingMessage): Promise<Buffer> {
   for await (const chunk of request) {
     const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as Uint8Array)
     size += buffer.length
-    if (size > FORM_BODY_LIMIT) throw new GatewayHttpError(400, 'BODY_TOO_LARGE', 'The request body is too large.')
+    if (size > limit) throw new GatewayHttpError(400, 'BODY_TOO_LARGE', 'The request body is too large.')
     chunks.push(buffer)
   }
   return Buffer.concat(chunks)
@@ -358,13 +402,14 @@ async function readForm(request: IncomingMessage): Promise<URLSearchParams> {
   return new URLSearchParams((await readBody(request)).toString('utf8'))
 }
 
-async function readJson(request: IncomingMessage): Promise<unknown> {
+async function readJson(request: IncomingMessage, limit = FORM_BODY_LIMIT): Promise<unknown> {
   const contentType = request.headers['content-type']?.split(';', 1)[0]
   if (contentType !== 'application/json') {
     throw new GatewayHttpError(400, 'JSON_CONTENT_TYPE_REQUIRED', 'Content-Type must be application/json.')
   }
+  const body = await readBody(request, limit)
   try {
-    return JSON.parse((await readBody(request)).toString('utf8')) as unknown
+    return JSON.parse(body.toString('utf8')) as unknown
   } catch {
     throw new GatewayHttpError(400, 'INVALID_JSON', 'Invalid JSON.')
   }
@@ -418,6 +463,18 @@ function parseDirectoryCreate(value: unknown): { path: string; name: string } {
     throw new GatewayHttpError(400, 'INVALID_DIRECTORY_CREATE', 'Invalid folder creation fields.')
   }
   return { path: value.path, name: value.name }
+}
+
+function parseSettingsDocumentUpdate(value: unknown): { content: string; expectedRevision: string } {
+  if (!isRecord(value) || typeof value.content !== 'string' || typeof value.expectedRevision !== 'string'
+    || !/^[a-f\d]{64}$/.test(value.expectedRevision)) {
+    throw new GatewayHttpError(
+      400,
+      'INVALID_SETTINGS_DOCUMENT_UPDATE',
+      'Invalid settings-document update fields.',
+    )
+  }
+  return { content: value.content, expectedRevision: value.expectedRevision }
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

@@ -18,6 +18,13 @@ export interface RemoteDirectoryListing {
   truncated: boolean
 }
 
+/** 浏览器内编辑器读取的一份无宿主机路径配置文件快照。 */
+export interface RemoteSettingsDocumentView {
+  content: string
+  format: 'yaml' | 'json'
+  revision: string
+}
+
 /** User-editable TLS listener configuration. */
 export interface GatewayTlsConfig {
   enabled?: boolean
