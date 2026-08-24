@@ -4,7 +4,7 @@
 
 Provides a secure reverse proxy for DeepSeek Harness.
 
-DSH itself **always listens only on** `127.0.0.1`. The gateway proxies DSH and makes it available on the local network.
+DSH itself **always listens only on** `127.0.0.1`. The gateway securely proxies DSH to make it available on the local network.
 
 ## How It Works
 
@@ -56,17 +56,21 @@ The settings page provides:
 - Password changes;
 - Optional HTTPS certificate and private key settings.
 
-When DSH is opened through an authenticated gateway address, the plugin installs a compatibility layer before the DSH client connection service is published. Native Models, Plugins, and other Settings pages therefore continue to use the Host Settings service instead of falling back to browser-memory settings. The override is not installed for local access through `localhost`, `127.0.0.0/8`, or `::1`, so local behavior remains unchanged.
+All settings take effect live after **Save** is clicked; restarting DSH is not required.
 
-The native Settings header's **Open configuration file** action is also split by access mode. Locally it still invokes DSH's original system text editor; through the remote gateway it opens the plugin's in-page YAML/JSON editor. The remote API never accepts a path—the target always comes from the DSH Settings provider. Saves are syntax-checked, reject overwriting a newer content revision, and use the same lock-file protocol and atomic replacement as DSH settings-file. A settings document may contain secrets, so use the remote editor only over a trusted network and HTTPS.
+Each token has an independent sliding expiry and a seven-day absolute lifetime; server pushes and heartbeats do not refresh it.
 
-All settings take effect live after **Save** is clicked; restarting DSH is not required. When the listen address, port, or HTTPS settings change, the gateway automatically replaces its external listener. For different endpoints it starts the replacement before closing the old listener when possible. Reusing the same port can cause a very short interruption and requires clients to authenticate again. If the replacement cannot start, the old listener is retained or restored and the local settings page displays the error. Each token has an independent sliding expiry and a seven-day absolute lifetime; server pushes and heartbeats do not refresh it. The independent gateway listener is not started until the first password is configured. Disabling the gateway stops the LAN listener, disconnects long-lived remote connections, and clears all remote authentication sessions. The local DSH service on `127.0.0.1` is unaffected.
+Before first use, set an access password locally.
 
-### Remote Project Folder Picker
+When DSH is opened through an authenticated gateway address, the plugin installs a compatibility layer before the DSH client connection service is published. Native Models, Plugins, and other Settings pages therefore continue to use the Host Settings service instead of falling back to browser-memory settings.
 
-When a project is created through a gateway address, the plugin opens a host-folder picker inside the current browser instead of showing an operating-system dialog on the DSH computer that a remote user cannot operate. The picker supports folder navigation, direct absolute paths, hidden folders, and creating a new folder. Each level displays at most the first 1,000 folders in name order.
+### Adding Workspaces and Opening Configuration Files Remotely
 
-Local access through `127.0.0.1` continues to use DSH's native operating-system picker. Remote listing and folder-creation endpoints accept only authenticated gateway sessions and require CSRF proof bound to the session, client IP, and public Origin.
+When a workspace is added through a gateway address, the plugin opens an in-browser picker for a folder on the host instead of showing an operating-system dialog on the computer running DSH that a remote user cannot operate.
+
+Choosing **Open configuration file** in the upper-right corner of Settings opens the plugin's in-page YAML/JSON editor; local access continues to use DSH's original system text editor.
+
+Both operations are protected by authentication.
 
 ### IP Allowlist
 
