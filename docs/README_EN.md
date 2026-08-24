@@ -64,6 +64,14 @@ Before first use, set an access password locally.
 
 When DSH is opened through an authenticated gateway address, the plugin installs a compatibility layer before the DSH client connection service is published. Native Models, Plugins, and other Settings pages therefore continue to use the Host Settings service instead of falling back to browser-memory settings.
 
+## Remote Access
+
+To support a variety of remote-access setups and improve data security, the plugin does not provide Internet access by itself. Use it together with Tailscale, ZeroTier, Cloudflare Tunnel, a company-managed VPN, or a similar solution.
+
+After configuring one of these services, open the Gateway settings page to see the available access addresses.
+
+> The gateway can also be exposed publicly, but this is not recommended. The tools above provide a safer and more controllable setup.
+
 ### Adding Workspaces and Opening Configuration Files Remotely
 
 When a workspace is added through a gateway address, the plugin opens an in-browser picker for a folder on the host instead of showing an operating-system dialog on the computer running DSH that a remote user cannot operate.
