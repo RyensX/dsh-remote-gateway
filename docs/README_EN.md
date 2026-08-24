@@ -56,6 +56,10 @@ The settings page provides:
 - Password changes;
 - Optional HTTPS certificate and private key settings.
 
+When DSH is opened through an authenticated gateway address, the plugin installs a compatibility layer before the DSH client connection service is published. Native Models, Plugins, and other Settings pages therefore continue to use the Host Settings service instead of falling back to browser-memory settings. The override is not installed for local access through `localhost`, `127.0.0.0/8`, or `::1`, so local behavior remains unchanged.
+
+The native Settings header's **Open configuration file** action is also split by access mode. Locally it still invokes DSH's original system text editor; through the remote gateway it opens the plugin's in-page YAML/JSON editor. The remote API never accepts a path—the target always comes from the DSH Settings provider. Saves are syntax-checked, reject overwriting a newer content revision, and use the same lock-file protocol and atomic replacement as DSH settings-file. A settings document may contain secrets, so use the remote editor only over a trusted network and HTTPS.
+
 All settings take effect live after **Save** is clicked; restarting DSH is not required. When the listen address, port, or HTTPS settings change, the gateway automatically replaces its external listener. For different endpoints it starts the replacement before closing the old listener when possible. Reusing the same port can cause a very short interruption and requires clients to authenticate again. If the replacement cannot start, the old listener is retained or restored and the local settings page displays the error. Each token has an independent sliding expiry and a seven-day absolute lifetime; server pushes and heartbeats do not refresh it. The independent gateway listener is not started until the first password is configured. Disabling the gateway stops the LAN listener, disconnects long-lived remote connections, and clears all remote authentication sessions. The local DSH service on `127.0.0.1` is unaffected.
 
 ### Remote Project Folder Picker
