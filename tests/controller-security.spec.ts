@@ -1,7 +1,7 @@
 import type { IncomingHttpHeaders, IncomingMessage } from 'node:http'
 import { describe, expect, it } from 'vitest'
 import {
-  gatewayRequestOrigin, safeNext, trustedBrowserRequest,
+  gatewayRequestOrigin, isBlockedRemoteNativePath, safeNext, trustedBrowserRequest,
 } from '../src/controller.ts'
 
 function mockRequest(
@@ -102,5 +102,14 @@ describe('post-login redirect validation', () => {
     expect(safeNext('/%5C%5Cevil.example')).toBe('/')
     expect(safeNext('//evil.example')).toBe('/')
     expect(safeNext('/dsh-remote-gateway/api/config')).toBe('/')
+  })
+})
+
+describe('remote native-operation replacement', () => {
+  it('blocks only the native settings-document opener handled by the in-page editor', () => {
+    expect(isBlockedRemoteNativePath('/api/settings.openDocument')).toBe(true)
+    expect(isBlockedRemoteNativePath('/api/host.pickDirectory')).toBe(true)
+    expect(isBlockedRemoteNativePath('/api/settings.describe')).toBe(false)
+    expect(isBlockedRemoteNativePath('/dsh-remote-gateway/api/settings-document')).toBe(false)
   })
 })
