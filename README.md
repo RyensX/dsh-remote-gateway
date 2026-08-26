@@ -2,7 +2,7 @@
 
 **中文** | [English](docs/README_EN.md)
 
-为 DeepSeek Harness 提供安全的反向代理。
+提供安全的反向代理，使DeepSeek Harness可以远程访问，随时随地AI对话。
 
 DSH 本身**始终只监听**`127.0.0.1`，由网关安全转发向局域网开放。
 
