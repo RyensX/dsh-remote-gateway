@@ -2,7 +2,7 @@
 
 [中文](../README.md) | **English**
 
-Provides a secure reverse proxy for DeepSeek Harness.
+Provides a secure reverse proxy, enabling DeepSeek Harness to be accessed remotely and to converse with AI anytime, anywhere.
 
 DSH itself **always listens only on** `127.0.0.1`. The gateway securely proxies DSH to make it available on the local network.
 
